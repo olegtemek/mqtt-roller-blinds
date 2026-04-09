@@ -28,7 +28,6 @@ public:
   RollerBlind(uint8_t dir, uint8_t step, uint8_t en, uint8_t hall = 255, unsigned long ms = 60000, long stepsToTop = 10000, float maxSpeed = 1000, float acceleration = 500);
 
   void begin();
-  void calibrate();
   void enable();
   void disable();
   void update();

@@ -5,17 +5,17 @@
 #include <ArduinoJson.h>
 #include "roller_blind.h"
 
-RollerBlind blind(18, 17, 16, 255, 45000, 40000, 2000, 1000);
+RollerBlind blind(17, 18, 16, 255, 45000, 40000, 2000, 1000);
 
 WiFiClient espClient;
 PubSubClient client(espClient);
 
+unsigned long subscribeTime = 0;
+const unsigned long IGNORE_RETAINED_MS = 10000;
+
 void publishHADiscovery()
 {
   String discoveryTopic = String(HA_DISCOVERY_PREFIX) + "/cover/" + String(DEVICE_ID) + "/config";
-
-  Serial.print("Discovery topic: ");
-  Serial.println(discoveryTopic);
 
   JsonDocument doc;
 
@@ -50,18 +50,9 @@ void publishHADiscovery()
   String output;
   serializeJson(doc, output);
 
-  Serial.println("Publishing HA Discovery config:");
-  Serial.println(output);
-  Serial.print("JSON size: ");
-  Serial.println(output.length());
-
   bool result = client.publish(discoveryTopic.c_str(), output.c_str(), true);
 
-  if (result)
-  {
-    Serial.println("HA Discovery config published successfully!");
-  }
-  else
+  if (!result)
   {
     Serial.println("ERROR: Failed to publish HA Discovery config!");
   }
@@ -74,6 +65,12 @@ void mqttCallback(char *topic, byte *payload, unsigned int length)
     msg += (char)payload[i];
   msg.trim();
   Serial.println(msg);
+
+  if (subscribeTime > 0 && millis() - subscribeTime < IGNORE_RETAINED_MS)
+  {
+    Serial.println("Ignoring retained message");
+    return;
+  }
 
   if (msg.equalsIgnoreCase("OPEN"))
     blind.moveToTop();
@@ -108,6 +105,7 @@ void reconnectMQTT()
       Serial.print("Subscribing to: ");
       Serial.println(MQTT_TOPIC_SET);
       client.subscribe(MQTT_TOPIC_SET);
+      subscribeTime = millis();
 
       // Публикуем конфигурацию для Home Assistant Discovery
       Serial.println("Publishing HA Discovery...");

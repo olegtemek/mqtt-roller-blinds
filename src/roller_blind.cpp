@@ -16,32 +16,17 @@ void RollerBlind::begin()
 
   stepper.setMaxSpeed(maxSpeed);
   stepper.setAcceleration(acceleration);
-
-  // Открываем Preferences для чтения/записи
   preferences.begin("roller-blind", false);
 
-  // Восстанавливаем сохраненную позицию
   long savedPosition = preferences.getLong("position", 0);
-
-  Serial.print("Restored position from memory: ");
-  Serial.println(savedPosition);
-
   stepper.setCurrentPosition(savedPosition);
   currentStep = savedPosition;
   targetPosition = savedPosition;
+
+  int percent = (stepsToTop > 0) ? (savedPosition * 100) / stepsToTop : 0;
+  Serial.printf("Restored position: %ld (%d%%)\n", savedPosition, percent);
 }
 
-void RollerBlind::calibrate()
-{
-  enable();
-
-  stepper.setCurrentPosition(0);
-  currentStep = 0;
-
-  Serial.println("calibrate motor done");
-
-  disable();
-}
 bool RollerBlind::isMoving()
 {
   return stepper.isRunning();
@@ -49,14 +34,12 @@ bool RollerBlind::isMoving()
 
 void RollerBlind::enable()
 {
-  Serial.println("ENABLE");
   digitalWrite(enPin, LOW);
   enabled = true;
 }
 
 void RollerBlind::disable()
 {
-  Serial.println("DISABLE");
   digitalWrite(enPin, HIGH);
   enabled = false;
 }
@@ -64,25 +47,17 @@ void RollerBlind::disable()
 void RollerBlind::stop()
 {
   currentStep = stepper.currentPosition();
-  Serial.print("STOP: current=");
-  Serial.print(currentStep);
-  Serial.print(" new target=");
-  Serial.println(currentStep);
-
   stepper.stop();
   stepper.setCurrentPosition(currentStep);
   targetPosition = currentStep;
   stepper.moveTo(targetPosition);
-
-  // Сохраняем позицию в энергонезависимую память
   savePosition();
 }
 
 void RollerBlind::savePosition()
 {
   preferences.putLong("position", currentStep);
-  Serial.print("Position saved: ");
-  Serial.println(currentStep);
+  Serial.printf("Position saved: %ld (%d%%)\n", currentStep, getPositionPercent());
 }
 
 int RollerBlind::getPositionPercent()
@@ -110,29 +85,19 @@ void RollerBlind::update()
       return;
     }
 
-    // Проверяем таймаут только если еще не было таймаута
     if (!timeoutOccurred && millis() - moveStartTime >= timeoutMs)
     {
-      Serial.println("TIMEOUT");
+      Serial.println("Movement timeout!");
       timeoutOccurred = true;
       stop();
       return;
     }
-
-    if (stepper.distanceToGo() == 0)
-    {
-      Serial.print("CURRENT POS: current=");
-      Serial.print(stepper.currentPosition());
-      Serial.print(" target=");
-      Serial.println(targetPosition);
-      stop();
-      return;
-    }
   }
-  else
+  else if (enabled)
   {
-    if (enabled)
-      disable();
+    currentStep = stepper.currentPosition();
+    savePosition();
+    disable();
   }
 }
 
@@ -143,12 +108,7 @@ bool RollerBlind::moveToTop()
   targetPosition = stepsToTop;
   stepper.moveTo(targetPosition);
   moveStartTime = millis();
-  Serial.print("MOVE TO TOP: current=");
-  Serial.print(stepper.currentPosition());
-  Serial.print(" target=");
-  Serial.print(targetPosition);
-  Serial.print(" distance=");
-  Serial.println(stepper.distanceToGo());
+  Serial.printf("Moving to 100%% (step %ld)\n", targetPosition);
   return true;
 }
 
@@ -159,36 +119,18 @@ bool RollerBlind::moveToZero()
   targetPosition = 0;
   stepper.moveTo(targetPosition);
   moveStartTime = millis();
-  Serial.print("MOVE TO ZERO: current=");
-  Serial.print(stepper.currentPosition());
-  Serial.print(" target=");
-  Serial.print(targetPosition);
-  Serial.print(" distance=");
-  Serial.println(stepper.distanceToGo());
+  Serial.println("Moving to 0%");
   return true;
 }
 
 bool RollerBlind::moveToPercent(int percent)
 {
-  // Ограничиваем значение процента от 0 до 100
   percent = constrain(percent, 0, 100);
-
-  // Конвертируем процент в шаги
   targetPosition = (stepsToTop * percent) / 100;
-
   enable();
   timeoutOccurred = false;
   stepper.moveTo(targetPosition);
   moveStartTime = millis();
-
-  Serial.print("MOVE TO ");
-  Serial.print(percent);
-  Serial.print("%: current=");
-  Serial.print(stepper.currentPosition());
-  Serial.print(" target=");
-  Serial.print(targetPosition);
-  Serial.print(" distance=");
-  Serial.println(stepper.distanceToGo());
-
+  Serial.printf("Moving to %d%% (step %ld)\n", percent, targetPosition);
   return true;
 }
