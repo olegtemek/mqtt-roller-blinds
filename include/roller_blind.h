@@ -1,15 +1,14 @@
 #pragma once
 #include <Arduino.h>
 #include <AccelStepper.h>
-#include <Preferences.h>
 
 class RollerBlind
 {
 private:
+  uint8_t id;
   uint8_t dirPin;
   uint8_t stepPin;
   uint8_t enPin;
-  uint8_t hallPin;
   AccelStepper stepper;
   bool enabled;
   unsigned long timeoutMs;
@@ -20,18 +19,17 @@ private:
   unsigned long moveStartTime;
   long targetPosition;
   bool timeoutOccurred;
-  Preferences preferences;
-
-  void savePosition();
+  bool justStopped;
 
 public:
-  RollerBlind(uint8_t dir, uint8_t step, uint8_t en, uint8_t hall = 255, unsigned long ms = 60000, long stepsToTop = 10000, float maxSpeed = 1000, float acceleration = 500);
+  RollerBlind(uint8_t dir, uint8_t step, uint8_t en, unsigned long ms = 60000, long stepsToTop = 10000, float maxSpeed = 1000, float acceleration = 500);
 
-  void begin();
+  void begin(uint8_t id, int initialPercent);
   void enable();
   void disable();
   void update();
   bool isMoving();
+  bool hasJustStopped();
 
   bool moveToTop();
   bool moveToZero();

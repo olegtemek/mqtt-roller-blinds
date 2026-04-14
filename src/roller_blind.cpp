@@ -1,30 +1,27 @@
 #include <roller_blind.h>
 
-RollerBlind::RollerBlind(uint8_t dir, uint8_t step, uint8_t en, uint8_t hall, unsigned long ms, long topSteps, float maxSpeed, float acceleration)
-    : dirPin(dir), stepPin(step), enPin(en), hallPin(hall), timeoutMs(ms), stepsToTop(topSteps),
-      stepper(AccelStepper::DRIVER, step, dir), enabled(false), currentStep(0), maxSpeed(maxSpeed), acceleration(acceleration), timeoutOccurred(false)
+RollerBlind::RollerBlind(uint8_t dir, uint8_t step, uint8_t en, unsigned long ms, long topSteps, float maxSpeed, float acceleration)
+    : id(0), dirPin(dir), stepPin(step), enPin(en), timeoutMs(ms), stepsToTop(topSteps),
+      stepper(AccelStepper::DRIVER, step, dir), enabled(false), currentStep(0), maxSpeed(maxSpeed), acceleration(acceleration), timeoutOccurred(false), justStopped(false)
 {
 }
 
-void RollerBlind::begin()
+void RollerBlind::begin(uint8_t idx, int initialPercent)
 {
+  id = idx;
   pinMode(enPin, OUTPUT);
   disable();
 
-  if (hallPin != 255)
-    pinMode(hallPin, INPUT_PULLUP);
-
   stepper.setMaxSpeed(maxSpeed);
   stepper.setAcceleration(acceleration);
-  preferences.begin("roller-blind", false);
 
-  long savedPosition = preferences.getLong("position", 0);
-  stepper.setCurrentPosition(savedPosition);
-  currentStep = savedPosition;
-  targetPosition = savedPosition;
+  initialPercent = constrain(initialPercent, 0, 100);
+  long initialPosition = (stepsToTop * initialPercent) / 100;
+  stepper.setCurrentPosition(initialPosition);
+  currentStep = initialPosition;
+  targetPosition = initialPosition;
 
-  int percent = (stepsToTop > 0) ? (savedPosition * 100) / stepsToTop : 0;
-  Serial.printf("Restored position: %ld (%d%%)\n", savedPosition, percent);
+  Serial.printf("Blind %d: Initialized at %d%% (step %ld)\n", id, initialPercent, initialPosition);
 }
 
 bool RollerBlind::isMoving()
@@ -51,13 +48,17 @@ void RollerBlind::stop()
   stepper.setCurrentPosition(currentStep);
   targetPosition = currentStep;
   stepper.moveTo(targetPosition);
-  savePosition();
+  justStopped = true;
 }
 
-void RollerBlind::savePosition()
+bool RollerBlind::hasJustStopped()
 {
-  preferences.putLong("position", currentStep);
-  Serial.printf("Position saved: %ld (%d%%)\n", currentStep, getPositionPercent());
+  if (justStopped)
+  {
+    justStopped = false;
+    return true;
+  }
+  return false;
 }
 
 int RollerBlind::getPositionPercent()
@@ -79,12 +80,6 @@ void RollerBlind::update()
     stepper.run();
     currentStep = stepper.currentPosition();
 
-    if (hallPin != 255 && digitalRead(hallPin) == LOW)
-    {
-      stop();
-      return;
-    }
-
     if (!timeoutOccurred && millis() - moveStartTime >= timeoutMs)
     {
       Serial.println("Movement timeout!");
@@ -96,7 +91,7 @@ void RollerBlind::update()
   else if (enabled)
   {
     currentStep = stepper.currentPosition();
-    savePosition();
+    justStopped = true;
     disable();
   }
 }
